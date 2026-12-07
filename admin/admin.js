@@ -24,6 +24,9 @@
   /* ===== TARJIMALAR: BOSHI ===== */
   UI.addDict({
     ru: {
+      "Link ishlayapti": "Ссылка работает",
+      "Link ishlamayapti": "Ссылка не работает",
+      "Link hali tekshirilmagan": "Ссылка ещё не проверена",
       "Admin panel": "Админ-панель",
       "Link faqat netlify.app, vercel.app yoki base44.app saytiga tegishli bo'lishi kerak.": "Ссылка должна вести только на сайт netlify.app, vercel.app или base44.app.",
       "Bunday yozuv allaqachon mavjud.": "Такая запись уже существует.",
@@ -183,6 +186,9 @@
       "Supabase kutubxonasi yuklanmadi. Internetni tekshirib, sahifani yangilang.": "Библиотека Supabase не загрузилась. Проверьте интернет и обновите страницу."
     },
     en: {
+      "Link ishlayapti": "Link works",
+      "Link ishlamayapti": "Link is not working",
+      "Link hali tekshirilmagan": "Link not checked yet",
       "Admin panel": "Admin panel",
       "Link faqat netlify.app, vercel.app yoki base44.app saytiga tegishli bo'lishi kerak.": "The link must belong to a netlify.app, vercel.app or base44.app site.",
       "Bunday yozuv allaqachon mavjud.": "This record already exists.",
@@ -548,7 +554,7 @@
     var res = await Promise.all([
       sb.from("groups").select("id,name,owner_email").order("id"),
       fetchAll(function (a, b) {
-        return sb.from("students").select("id,full_name,group_id,projects(id,title,url,created_at)")
+        return sb.from("students").select("id,full_name,group_id,projects(id,title,url,created_at,link_ok,link_checked_at)")
           .order("full_name").order("id").range(a, b);
       }),
       isSuper
@@ -989,6 +995,14 @@
   /* ===== BO'LIM O'QUVCHILAR: OXIRI ===== */
 
   /* ===== BO'LIM LOYIHALAR: BOSHI ===== */
+  /* ===== LINK HOLATI BELGISI ===== */
+  function linkDot(p) {
+    var ok = p.link_ok;
+    var txt = ok === true ? "Link ishlayapti" : ok === false ? "Link ishlamayapti" : "Link hali tekshirilmagan";
+    var when = p.link_checked_at ? " · " + String(p.link_checked_at).slice(0, 10) : "";
+    return el("span", { class: "linkdot", title: tr(txt) + when, text: ok === true ? "🟢 " : ok === false ? "🔴 " : "⚪ " });
+  }
+
   function viewProjects() {
     var out = el("div", {});
     var list = el("div", { class: "panel" });
@@ -1009,7 +1023,7 @@
       var rows = items.map(function (it) {
         return [
           el("span", {}, [it.s.full_name, el("span", { class: "sub", text: groupName(it.s.group_id) })]),
-          el("span", {}, [it.p.title, el("span", { class: "sub" }, el("a", { href: it.p.url, target: "_blank", rel: "noopener noreferrer", text: it.p.url }))]),
+          el("span", {}, [linkDot(it.p), it.p.title, el("span", { class: "sub" }, el("a", { href: it.p.url, target: "_blank", rel: "noopener noreferrer", text: it.p.url }))]),
           fmtDate(it.p.created_at),
           el("div", { class: "act" }, [
             btn("Tahrirlash", "sm", function () { openProjectForm(it.p, it.s.id); }),
@@ -1067,7 +1081,7 @@
         var u = normalizeUrl(url.value);
         if (!ALLOWED_URL.test(u)) throw new Error("Link faqat netlify.app, vercel.app yoki base44.app saytiga tegishli bo'lishi kerak.");
         var dup = "Bu o'quvchida shu nomli loyiha allaqachon bor. Boshqa nom yozing yoki mavjudini tahrirlang.";
-        if (project) must(await sb.from("projects").update({ title: t, url: u }).eq("id", project.id), dup);
+        if (project) must(await sb.from("projects").update({ title: t, url: u, link_ok: null, link_status: null, link_checked_at: null, notify_count: 0, last_notified_at: null }).eq("id", project.id), dup);
         else must(await sb.from("projects").insert({ student_id: Number(stuSel.value), title: t, url: u }), dup);
         await reload(project ? "Loyiha yangilandi" : "Loyiha qo'shildi");
       }
