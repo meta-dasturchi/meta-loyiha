@@ -4,7 +4,7 @@
   "use strict";
 
   var CFG = window.META_CONFIG || {};
-  var ALLOWED_URL = /^https:\/\/[a-z0-9.-]+\.(netlify\.app|base44\.app|vercel\.app)(\/.*)?$/i;
+  var ALLOWED_URL = /^https:\/\/[a-z0-9.-]+\.(netlify\.app|base44\.app|vercel\.app|durable\.site)(\/.*)?$/i;
   var sb = null;
   var state = {
     me: null, groups: [], students: [], teachers: [],
@@ -28,7 +28,7 @@
       "Link ishlamayapti": "Ссылка не работает",
       "Link hali tekshirilmagan": "Ссылка ещё не проверена",
       "Admin panel": "Админ-панель",
-      "Link faqat netlify.app, vercel.app yoki base44.app saytiga tegishli bo'lishi kerak.": "Ссылка должна вести только на сайт netlify.app, vercel.app или base44.app.",
+      "Link faqat netlify.app, vercel.app, base44.app yoki durable.site saytiga tegishli bo'lishi kerak.": "Ссылка должна вести только на сайт netlify.app, vercel.app, base44.app или durable.site.",
       "Bunday yozuv allaqachon mavjud.": "Такая запись уже существует.",
       "Kiritilgan ma'lumot qoidaga to'g'ri kelmadi (uzunlik yoki shakl).": "Введённые данные не соответствуют правилам (длина или формат).",
       "Bog'langan ma'lumot topilmadi (o'chirilgan bo'lishi mumkin). Sahifani yangilang.": "Связанные данные не найдены (возможно, удалены). Обновите страницу.",
@@ -147,7 +147,7 @@
       "Loyiha nomi": "Название проекта",
       "2 dan 40 belgigacha. Saytda kartochka sarlavhasi bo'ladi.": "От 2 до 40 символов. Будет заголовком карточки на сайте.",
       "Sayt linki": "Ссылка на сайт",
-      "netlify.app, vercel.app yoki base44.app. https:// yozmasangiz ham bo'ladi.": "netlify.app, vercel.app или base44.app. https:// можно не писать.",
+      "netlify.app, vercel.app, base44.app yoki durable.site. https:// yozmasangiz ham bo'ladi.": "netlify.app, vercel.app, base44.app или durable.site. https:// можно не писать.",
       "Loyihani tahrirlash": "Изменить проект",
       "Yangi loyiha": "Новый проект",
       "Loyiha nomi 2 dan 40 belgigacha bo'lsin.": "Название проекта — от 2 до 40 символов.",
@@ -190,7 +190,7 @@
       "Link ishlamayapti": "Link is not working",
       "Link hali tekshirilmagan": "Link not checked yet",
       "Admin panel": "Admin panel",
-      "Link faqat netlify.app, vercel.app yoki base44.app saytiga tegishli bo'lishi kerak.": "The link must belong to a netlify.app, vercel.app or base44.app site.",
+      "Link faqat netlify.app, vercel.app, base44.app yoki durable.site saytiga tegishli bo'lishi kerak.": "The link must belong to a netlify.app, vercel.app, base44.app or durable.site site.",
       "Bunday yozuv allaqachon mavjud.": "This record already exists.",
       "Kiritilgan ma'lumot qoidaga to'g'ri kelmadi (uzunlik yoki shakl).": "The entered data doesn't meet the rules (length or format).",
       "Bog'langan ma'lumot topilmadi (o'chirilgan bo'lishi mumkin). Sahifani yangilang.": "Related data was not found (it may have been deleted). Refresh the page.",
@@ -309,7 +309,7 @@
       "Loyiha nomi": "Project name",
       "2 dan 40 belgigacha. Saytda kartochka sarlavhasi bo'ladi.": "2 to 40 characters. It becomes the card title on the site.",
       "Sayt linki": "Site link",
-      "netlify.app, vercel.app yoki base44.app. https:// yozmasangiz ham bo'ladi.": "netlify.app, vercel.app or base44.app. You can omit https://.",
+      "netlify.app, vercel.app, base44.app yoki durable.site. https:// yozmasangiz ham bo'ladi.": "netlify.app, vercel.app, base44.app or durable.site. You can omit https://.",
       "Loyihani tahrirlash": "Edit project",
       "Yangi loyiha": "New project",
       "Loyiha nomi 2 dan 40 belgigacha bo'lsin.": "The project name must be 2 to 40 characters.",
@@ -381,7 +381,7 @@
   function humanErrorRaw(e) {
     var m = (e && (e.message || e.error_description)) || String(e);
     var c = e && e.code;
-    if (/projects_url_host_check/.test(m)) return "Link faqat netlify.app, vercel.app yoki base44.app saytiga tegishli bo'lishi kerak.";
+    if (/projects_url_host_check/.test(m)) return "Link faqat netlify.app, vercel.app, base44.app yoki durable.site saytiga tegishli bo'lishi kerak.";
     if (c === "23505") return "Bunday yozuv allaqachon mavjud.";
     if (c === "23514") return "Kiritilgan ma'lumot qoidaga to'g'ri kelmadi (uzunlik yoki shakl).";
     if (c === "23503") return "Bog'langan ma'lumot topilmadi (o'chirilgan bo'lishi mumkin). Sahifani yangilang.";
@@ -1071,7 +1071,7 @@
     var title = el("input", { type: "text", maxlength: "40", value: project ? project.title : "", placeholder: "Masalan: BMW sayti" });
     var url = el("input", { type: "text", value: project ? project.url : "", placeholder: "https://loyiha.netlify.app", autocapitalize: "off", autocorrect: "off" });
     kids.push(field("Loyiha nomi", title, "2 dan 40 belgigacha. Saytda kartochka sarlavhasi bo'ladi."));
-    kids.push(field("Sayt linki", url, "netlify.app, vercel.app yoki base44.app. https:// yozmasangiz ham bo'ladi."));
+    kids.push(field("Sayt linki", url, "netlify.app, vercel.app, base44.app yoki durable.site. https:// yozmasangiz ham bo'ladi."));
     modal({
       title: project ? "Loyihani tahrirlash" : "Yangi loyiha",
       content: el("div", {}, kids),
@@ -1079,7 +1079,7 @@
         var t = cleanName(title.value);
         if (t.length < 2 || t.length > 40) throw new Error("Loyiha nomi 2 dan 40 belgigacha bo'lsin.");
         var u = normalizeUrl(url.value);
-        if (!ALLOWED_URL.test(u)) throw new Error("Link faqat netlify.app, vercel.app yoki base44.app saytiga tegishli bo'lishi kerak.");
+        if (!ALLOWED_URL.test(u)) throw new Error("Link faqat netlify.app, vercel.app, base44.app yoki durable.site saytiga tegishli bo'lishi kerak.");
         var dup = "Bu o'quvchida shu nomli loyiha allaqachon bor. Boshqa nom yozing yoki mavjudini tahrirlang.";
         if (project) must(await sb.from("projects").update({ title: t, url: u, link_ok: null, link_status: null, link_checked_at: null, notify_count: 0, last_notified_at: null }).eq("id", project.id), dup);
         else must(await sb.from("projects").insert({ student_id: Number(stuSel.value), title: t, url: u }), dup);
