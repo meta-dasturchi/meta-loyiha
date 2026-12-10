@@ -787,7 +787,7 @@
   /* ===== SOVG'A (TOP-5 VA LOYIHA SIFATI): BOSHI ===== */
   // Chegaralar shu yerda. O'zgartirsangiz, qayta tahlil qilish shart emas: qaror shu yerdagi qoidalar bilan qayta hisoblanadi.
   var PZ = {
-    okText: 1500,      // sifatli: ko'rinadigan matn kamida shuncha belgi
+    okText: 3000,      // sifatli: ko'rinadigan matn kamida shuncha belgi
     okSections: 6,     // sifatli: kamida shuncha bo'lim
     poorText: 1000,    // bundan kam matn: sifatsiz
     batch: 6,          // bir so'rovda nechta loyiha tahlil qilinadi
