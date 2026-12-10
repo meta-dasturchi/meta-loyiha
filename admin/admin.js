@@ -24,6 +24,13 @@
   /* ===== TARJIMALAR: BOSHI ===== */
   UI.addDict({
     ru: {
+      "bugun yuborilgan": "отправлено сегодня",
+      "shu hafta (7 kun) yuborilgan": "отправлено за неделю (7 дней)",
+      "eng faol guruh (shu hafta)": "самая активная группа (неделя)",
+      "eng faol guruh (shu hafta): {n} ta": "самая активная группа (неделя): {n}",
+      "hali loyiha yubormagan o'quvchi": "ещё не отправили проект",
+      "Hali bitta ham loyiha yubormaganlar": "Ещё не отправили ни одного проекта",
+      "Hamma o'quvchi kamida bitta loyiha yuborgan.": "Все ученики отправили хотя бы один проект.",
       "Link ishlayapti": "Ссылка работает",
       "Link ishlamayapti": "Ссылка не работает",
       "Link hali tekshirilmagan": "Ссылка ещё не проверена",
@@ -186,6 +193,13 @@
       "Supabase kutubxonasi yuklanmadi. Internetni tekshirib, sahifani yangilang.": "Библиотека Supabase не загрузилась. Проверьте интернет и обновите страницу."
     },
     en: {
+      "bugun yuborilgan": "sent today",
+      "shu hafta (7 kun) yuborilgan": "sent this week (7 days)",
+      "eng faol guruh (shu hafta)": "most active group (this week)",
+      "eng faol guruh (shu hafta): {n} ta": "most active group (this week): {n}",
+      "hali loyiha yubormagan o'quvchi": "haven't sent a project yet",
+      "Hali bitta ham loyiha yubormaganlar": "Haven't sent a single project yet",
+      "Hamma o'quvchi kamida bitta loyiha yuborgan.": "Every student has sent at least one project.",
       "Link ishlayapti": "Link works",
       "Link ishlamayapti": "Link is not working",
       "Link hali tekshirilmagan": "Link not checked yet",
@@ -404,6 +418,31 @@
   function fmtDate(iso) {
     if (!iso) return "";
     try { return new Date(iso).toLocaleDateString(UI.lang() === "en" ? "en-GB" : "ru-RU", { timeZone: "Asia/Tashkent" }); } catch (e) { return ""; }
+  }
+
+  // To'liq sana va vaqt (Toshkent vaqti): 10.12.2026 17:39:05. Vaqt yo'q bo'lsa 00:00:00.
+  function fmtDateTime(iso) {
+    if (!iso) return "";
+    try {
+      var str = String(iso);
+      var dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(str);
+      var d = new Date(dateOnly ? str + "T00:00:00+05:00" : str);
+      if (isNaN(d.getTime())) return "";
+      var parts = {};
+      new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tashkent", year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+        .formatToParts(d).forEach(function (x) { parts[x.type] = x.value; });
+      return parts.day + "." + parts.month + "." + parts.year + " " + parts.hour + ":" + parts.minute + ":" + parts.second;
+    } catch (e) { return ""; }
+  }
+  // Toshkent bo'yicha kun kaliti (YYYY-MM-DD) va n kun oldingi kalit
+  function dayKey(d) {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tashkent", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  }
+  function inLastDays(iso, days) {
+    var t = new Date(iso); if (isNaN(t.getTime())) return false;
+    var from = dayKey(new Date(Date.now() - (days - 1) * 86400000));
+    return dayKey(t) >= from;
   }
 
   function cleanName(s) {
@@ -776,6 +815,25 @@
     var top = Object.keys(kinds).map(function (k) { return kinds[k]; })
       .sort(function (a, b) { return b.n - a.n; }).slice(0, 12);
 
+    // Bugun va shu hafta (oxirgi 7 kun) yuborilgan loyihalar
+    var todayN = 0, weekN = 0, weekByGroup = {};
+    st.forEach(function (s) {
+      s.projects.forEach(function (p) {
+        if (inLastDays(p.created_at, 1)) todayN++;
+        if (inLastDays(p.created_at, 7)) { weekN++; weekByGroup[s.group_id] = (weekByGroup[s.group_id] || 0) + 1; }
+      });
+    });
+    var bestG = null;
+    state.groups.forEach(function (g) {
+      var n = weekByGroup[g.id] || 0;
+      if (n > 0 && (!bestG || n > bestG.n)) bestG = { name: g.name, n: n };
+    });
+    // Hali bitta ham loyiha yubormaganlar (guruhlar bo'yicha)
+    var lazy = state.groups.map(function (g) {
+      return { g: g, list: st.filter(function (s) { return s.group_id === g.id && !s.projects.length; }) };
+    }).filter(function (x) { return x.list.length; });
+    var lazyTotal = lazy.reduce(function (n, x) { return n + x.list.length; }, 0);
+
     return el("div", {}, [
       el("div", { class: "bar-top" }, el("h2", { text: "Umumiy ko'rinish" })),
       el("div", { class: "cards" }, [
@@ -783,6 +841,21 @@
         statCard(st.length, "o'quvchi"),
         statCard(withP, "loyiha qo'shgan o'quvchi"),
         statCard(totalP, "jami loyiha")
+      ]),
+      el("div", { class: "cards" }, [
+        statCard(todayN, "bugun yuborilgan"),
+        statCard(weekN, "shu hafta (7 kun) yuborilgan"),
+        statCard(bestG ? bestG.name : "—", bestG ? tr("eng faol guruh (shu hafta): {n} ta", { n: bestG.n }) : "eng faol guruh (shu hafta)"),
+        statCard(lazyTotal, "hali loyiha yubormagan o'quvchi")
+      ]),
+      el("div", { class: "panel" }, [
+        el("h3", { text: "Hali bitta ham loyiha yubormaganlar" }),
+        lazy.length
+          ? el("div", {}, lazy.map(function (x) {
+              return el("p", {}, [el("b", { text: x.g.name + " (" + x.list.length + "): " }),
+                x.list.map(function (s) { return s.full_name; }).join(", ")]);
+            }))
+          : el("div", { class: "empty", text: "Hamma o'quvchi kamida bitta loyiha yuborgan." })
       ]),
       el("div", { class: "panel" }, [el("h3", { text: "Guruhlar bo'yicha" }), table(headers, rows, "Hozircha guruh yo'q.")]),
       el("div", { class: "panel" }, [
@@ -1024,7 +1097,7 @@
         return [
           el("span", {}, [it.s.full_name, el("span", { class: "sub", text: groupName(it.s.group_id) })]),
           el("span", {}, [linkDot(it.p), it.p.title, el("span", { class: "sub" }, el("a", { href: it.p.url, target: "_blank", rel: "noopener noreferrer", text: it.p.url }))]),
-          fmtDate(it.p.created_at),
+          el("span", { style: "white-space:nowrap", text: fmtDateTime(it.p.created_at) }),
           el("div", { class: "act" }, [
             btn("Tahrirlash", "sm", function () { openProjectForm(it.p, it.s.id); }),
             btn("O'chirish", "sm danger", function () { deleteProject(it.p, it.s); })
