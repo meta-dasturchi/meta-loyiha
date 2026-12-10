@@ -262,7 +262,6 @@ footer a:hover::after{transform:scaleX(1)}
 .cell.on{transform:scale(1.16);border-color:var(--brand);background:var(--brand-100);box-shadow:0 0 0 4px var(--glow);position:relative;z-index:1}
 .cell.win{transform:scale(1.14);border-color:var(--brand);background:var(--brand);color:#fff;box-shadow:0 10px 26px -8px rgba(8,100,247,.7);position:relative;z-index:1}
 .cell.done{background:var(--chip);border-color:var(--line);color:var(--chip-ink);font-size:.85rem}
-
 .rnd-res{margin-top:12px}
 .rnd-card{text-align:center;animation:rndIn .45s var(--ease) both}
 .rname{display:inline-block;border:0;background:none;padding:2px 6px;font:800 1.45rem var(--font);color:var(--brand-text);cursor:pointer;border-radius:10px;text-decoration:underline;text-decoration-color:var(--brand-100);text-underline-offset:5px}
@@ -310,7 +309,6 @@ footer a:hover::after{transform:scaleX(1)}
           <p class="rnd-info" id="rndInfo" data-i="O'quvchilarning loyihalarini tasodifiy holda qidrish Random dasturiga xush kelibsiz"></p>
           <button class="btn primary" id="rndBtn" type="button"><span id="rndBtnT" data-i="Random qilish"></span></button>
           <div class="board" id="board" role="img" data-i-aria="20 ta yopiq katak"></div>
-         
           <div class="rnd-res" id="rndRes" aria-live="polite"></div>
         </div>
       </div>
@@ -738,7 +736,7 @@ footer a:hover::after{transform:scaleX(1)}
   /* ===== RANDOM: BOSHI ===== */
   var RND = { gid: null, gname: "", picked: [], opened: {}, busy: false };
   var rndEl = $("#rnd"), grpRow = $("#grpRow"), rndBox = $("#rndBox"), rndBtn = $("#rndBtn"), rndBtnT = $("#rndBtnT"),
-      board = $("#board"), rndRes = $("#rndRes"), (rndRes = $("#rndRes");
+      board = $("#board"), rndRes = $("#rndRes");
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function buildBoard() {
     RND.opened = {};
@@ -818,7 +816,6 @@ footer a:hover::after{transform:scaleX(1)}
       c.classList.remove("win"); c.classList.add("done"); RND.opened[target] = true;
       revealCard(row);
       try { rndRes.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" }); } catch (e) {}
-     
       rndBtnT.textContent = tr("Yana random");
     } catch (e) {
       showMsg(tr("Tanlab bo'lmadi, qayta urinib ko'ring."));
