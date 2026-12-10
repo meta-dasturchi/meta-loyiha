@@ -735,6 +735,7 @@
       });
     }));
 
+    ensurePrizeStyle();
     viewBox = el("main", { id: "view" });
     root.replaceChildren(
       el("header", { class: "top" }, el("div", { class: "top-in" }, [
@@ -748,7 +749,10 @@
           UI.controls()
         ])
       ])),
-      el("div", { class: "tabs-band" }, nav),
+      el("div", { class: "tabs-band" }, el("div", { class: "tabs-in" }, [
+        nav,
+        prizeButton()
+      ])),
       viewBox,
       el("div", { class: "foot" }, [
         "Ochiq sayt: ", el("a", { href: "../index.html", text: "bosh sahifaga o'tish" })
@@ -779,6 +783,576 @@
     });
   }
   /* ===== QOBIQ VA NAVIGATSIYA: OXIRI ===== */
+
+  /* ===== SOVG'A (TOP-5 VA LOYIHA SIFATI): BOSHI ===== */
+  // Chegaralar shu yerda. O'zgartirsangiz, qayta tahlil qilish shart emas: qaror shu yerdagi qoidalar bilan qayta hisoblanadi.
+  var PZ = {
+    okText: 1500,      // sifatli: ko'rinadigan matn kamida shuncha belgi
+    okSections: 6,     // sifatli: kamida shuncha bo'lim
+    poorText: 1000,    // bundan kam matn: sifatsiz
+    batch: 6,          // bir so'rovda nechta loyiha tahlil qilinadi
+    parallel: 2        // bir vaqtda nechta so'rov
+  };
+  var PRIZES = [
+    { text: "Telegram Premium", bg: "#FAEEDA", fg: "#633806" },
+    { text: "Jarvis AI Agent", bg: "#E6F1FB", fg: "#0C447C" },
+    { text: "Yaxshiroq harakat qiling, kelgusi loyihalarda omad", bg: "#FAECE7", fg: "#712B13" }
+  ];
+  var MEDAL = [
+    { bg: "#EF9F27", fg: "#412402", line: "#EF9F27" },
+    { bg: "#B4B2A9", fg: "#2C2C2A", line: "#B4B2A9" },
+    { bg: "#D85A30", fg: "#4A1B0C", line: "#D85A30" }
+  ];
+  var LUCK = "Yaxshiroq harakat qiling, kelgusi loyihalarda omad";
+  var pz = { rows: {}, loaded: false, missing: false, group: null, running: false, stop: false, status: "", main: null };
+
+  UI.addDict({
+    ru: {
+      "Sovg'ani olish": "Получить подарок",
+      "Yopish": "Закрыть",
+      "Guruhni tanlang": "Выберите группу",
+      "Eng yaxshi 5 o'quvchi": "5 лучших учеников",
+      "Guruhning qolgan o'quvchilari": "Остальные ученики группы",
+      "Bu guruhda o'quvchi yo'q.": "В этой группе нет учеников.",
+      "Jami loyiha ({n} ta)": "Всего проектов ({n})",
+      "Sifatli va ko'p ma'lumotli loyiha ({n} ta ✅)": "Качественные и содержательные проекты ({n} ✅)",
+      "Sifatsiz va kam ma'lumotli loyiha ({n} ta ❌)": "Некачественные и малосодержательные проекты ({n} ❌)",
+      "Batafsil": "Подробнее",
+      "Yaxshiroq harakat qiling, kelgusi loyihalarda omad": "Старайтесь лучше, удачи в следующих проектах",
+      "Loyihalarni tahlil qilish ({n})": "Проанализировать проекты ({n})",
+      "Sinov: 10 ta loyiha": "Пробный запуск: 10 проектов",
+      "Ochilmaganlarni qayta tekshirish ({n})": "Перепроверить не открывшиеся ({n})",
+      "To'xtatish": "Остановить",
+      "Tahlil qilingan: {a} / {b} loyiha": "Проанализировано: {a} / {b} проектов",
+      "Tekshirish kerak: {n} ta": "Нужно проверить: {n}",
+      "Tahlil ketyapti: {a} / {b}": "Идёт анализ: {a} / {b}",
+      "Tahlil tugadi.": "Анализ завершён.",
+      "Tahlil to'xtatildi.": "Анализ остановлен.",
+      "Natijalar jadvali topilmadi. Avval sql_8_sovga.sql faylini Supabase, SQL Editor'da ishga tushiring.": "Таблица результатов не найдена. Сначала выполните файл sql_8_sovga.sql в Supabase, SQL Editor.",
+      "Tahlil funksiyasi topilmadi. analyze-projects funksiyasini Supabase'ga joylang.": "Функция анализа не найдена. Разместите функцию analyze-projects в Supabase.",
+      "Tahlil qilinadigan loyiha qolmadi.": "Нет проектов для анализа.",
+      "Jami": "Всего",
+      "Sifatli": "Качественных",
+      "Sifatsiz": "Некачественных",
+      "Shundan o'yin: {n} ta": "Из них игр: {n}",
+      "Matn: {n} belgi (kerak: {k}+)": "Текст: {n} символов (нужно: {k}+)",
+      "Bo'limlar: {n} (kerak: {k}+)": "Разделов: {n} (нужно: {k}+)",
+      "Rasmlar: {n}": "Изображений: {n}",
+      "Hali tahlil qilinmagan": "Ещё не проанализирован",
+      "Link ochilmadi ({e}). Sifatsiz hisoblanmaydi.": "Ссылка не открылась ({e}). Не считается некачественным.",
+      "Sayt JavaScript bilan chiziladi, matnni o'lchab bo'lmadi. O'zingiz ko'rib chiqing.": "Сайт рисуется через JavaScript, текст измерить нельзя. Посмотрите сами.",
+      "O'yin belgilari bor ({s}). O'yinmi yoki saytmi?": "Есть признаки игры ({s}). Это игра или сайт?",
+      "Chegarada, o'zingiz tekshiring.": "На границе, проверьте сами.",
+      "O'yin sifatida aniqlandi ({s}). Baholanmaydi.": "Определено как игра ({s}). Не оценивается.",
+      "Qabul qilish ✅": "Принять ✅",
+      "Rad etish ❌": "Отклонить ❌",
+      "Bu o'yin": "Это игра",
+      "Bu sayt": "Это сайт",
+      "Avtomatikka qaytarish": "Вернуть автоматически",
+      "Qo'lda belgilangan: {who}": "Отмечено вручную: {who}",
+      "Loyihani ochish": "Открыть проект",
+      "Saqlandi": "Сохранено",
+      "Yuklanmoqda...": "Загрузка...",
+      "O'quvchi": "Ученик"
+    },
+    en: {
+      "Sovg'ani olish": "Claim the prize",
+      "Yopish": "Close",
+      "Guruhni tanlang": "Choose a group",
+      "Eng yaxshi 5 o'quvchi": "Top 5 students",
+      "Guruhning qolgan o'quvchilari": "Other students of the group",
+      "Bu guruhda o'quvchi yo'q.": "There are no students in this group.",
+      "Jami loyiha ({n} ta)": "Total projects ({n})",
+      "Sifatli va ko'p ma'lumotli loyiha ({n} ta ✅)": "Good, detailed projects ({n} ✅)",
+      "Sifatsiz va kam ma'lumotli loyiha ({n} ta ❌)": "Poor, low-content projects ({n} ❌)",
+      "Batafsil": "Details",
+      "Yaxshiroq harakat qiling, kelgusi loyihalarda omad": "Try harder, good luck in the next projects",
+      "Loyihalarni tahlil qilish ({n})": "Analyze projects ({n})",
+      "Sinov: 10 ta loyiha": "Trial run: 10 projects",
+      "Ochilmaganlarni qayta tekshirish ({n})": "Re-check unreachable ({n})",
+      "To'xtatish": "Stop",
+      "Tahlil qilingan: {a} / {b} loyiha": "Analyzed: {a} / {b} projects",
+      "Tekshirish kerak: {n} ta": "Needs review: {n}",
+      "Tahlil ketyapti: {a} / {b}": "Analyzing: {a} / {b}",
+      "Tahlil tugadi.": "Analysis finished.",
+      "Tahlil to'xtatildi.": "Analysis stopped.",
+      "Natijalar jadvali topilmadi. Avval sql_8_sovga.sql faylini Supabase, SQL Editor'da ishga tushiring.": "The results table was not found. First run sql_8_sovga.sql in Supabase, SQL Editor.",
+      "Tahlil funksiyasi topilmadi. analyze-projects funksiyasini Supabase'ga joylang.": "The analysis function was not found. Deploy the analyze-projects function to Supabase.",
+      "Tahlil qilinadigan loyiha qolmadi.": "No projects left to analyze.",
+      "Jami": "Total",
+      "Sifatli": "Good",
+      "Sifatsiz": "Poor",
+      "Shundan o'yin: {n} ta": "Of which games: {n}",
+      "Matn: {n} belgi (kerak: {k}+)": "Text: {n} characters (needed: {k}+)",
+      "Bo'limlar: {n} (kerak: {k}+)": "Sections: {n} (needed: {k}+)",
+      "Rasmlar: {n}": "Images: {n}",
+      "Hali tahlil qilinmagan": "Not analyzed yet",
+      "Link ochilmadi ({e}). Sifatsiz hisoblanmaydi.": "The link did not open ({e}). Not counted as poor.",
+      "Sayt JavaScript bilan chiziladi, matnni o'lchab bo'lmadi. O'zingiz ko'rib chiqing.": "The site is drawn with JavaScript, so the text can't be measured. Please check it yourself.",
+      "O'yin belgilari bor ({s}). O'yinmi yoki saytmi?": "It has game signs ({s}). Game or website?",
+      "Chegarada, o'zingiz tekshiring.": "Borderline, please check it yourself.",
+      "O'yin sifatida aniqlandi ({s}). Baholanmaydi.": "Detected as a game ({s}). Not judged.",
+      "Qabul qilish ✅": "Accept ✅",
+      "Rad etish ❌": "Reject ❌",
+      "Bu o'yin": "It's a game",
+      "Bu sayt": "It's a website",
+      "Avtomatikka qaytarish": "Back to automatic",
+      "Qo'lda belgilangan: {who}": "Set manually by: {who}",
+      "Loyihani ochish": "Open project",
+      "Saqlandi": "Saved",
+      "Yuklanmoqda...": "Loading...",
+      "O'quvchi": "Student"
+    }
+  });
+
+  var PRIZE_CSS = [
+    ".tabs-in{max-width:1160px;margin:0 auto;display:flex;align-items:center;gap:10px;padding-right:14px}",
+    ".tabs-in nav.tabs{flex:1 1 auto;min-width:0;max-width:none;margin:0}",
+    ".pz-open{flex:0 0 auto}",
+    ".pz-ic{width:16px;height:16px;flex:0 0 auto}",
+    ".pz-x{width:34px;height:34px;padding:0;flex:0 0 auto}",
+    ".pz-box{max-width:720px}",
+    ".pz-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}",
+    ".pz-head h2{display:flex;align-items:center;gap:9px;margin:0}",
+    ".pz-sub{font-size:.86rem;color:var(--muted);margin:0 0 10px}",
+    ".pz-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}",
+    ".pz-bar .pz-stat{flex:1 1 220px;font-size:.84rem;color:var(--text-2);font-weight:600}",
+    ".pz-tiles{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}",
+    ".pz-tile{border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);border-radius:var(--r-sm);padding:8px 13px;font:700 .85rem var(--font);cursor:pointer}",
+    ".pz-tile:hover{background:var(--hover)}",
+    ".pz-tile.on{background:var(--brand-50);border-color:var(--brand);color:var(--brand-700)}",
+    ".pz-label{font-size:.8rem;font-weight:800;color:var(--muted);margin:14px 0 8px;letter-spacing:.02em}",
+    ".pz-list{display:flex;flex-direction:column;gap:8px}",
+    ".pz-row{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:10px 12px;background:var(--surface)}",
+    ".pz-row.medal{border-width:2px}",
+    ".pz-rank{flex:0 0 34px;width:34px;height:34px;border-radius:50%;background:var(--chip);color:var(--muted);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.95rem}",
+    ".pz-main{flex:1;min-width:0}",
+    ".pz-top{display:flex;align-items:center;justify-content:space-between;gap:8px}",
+    ".pz-name{font-weight:800;font-size:.95rem;min-width:0}",
+    ".pz-badge{display:inline-block;border-radius:6px;padding:2px 8px;font-size:.72rem;font-weight:700;margin-left:8px;vertical-align:1px}",
+    ".pz-line{color:var(--muted);font-size:.84rem;margin-top:4px;line-height:1.5}",
+    ".pz-luck{display:inline-block;margin-top:6px;background:var(--chip);color:var(--muted);border-radius:6px;padding:3px 10px;font-size:.78rem;font-weight:600}",
+    ".pz-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 10px}",
+    ".pz-st{background:var(--chip);border-radius:var(--r-sm);padding:8px 11px}",
+    ".pz-st span{display:block;font-size:.74rem;color:var(--muted);font-weight:700}",
+    ".pz-st b{font-size:1.15rem;font-weight:800}",
+    ".pz-st.ok{background:var(--brand-50)}.pz-st.no{background:var(--danger-50)}.pz-st.no b,.pz-st.no span{color:var(--danger-ink)}",
+    ".pz-pj{border:1px solid var(--line);border-radius:var(--r-md);padding:9px 12px;margin-bottom:8px}",
+    ".pz-pj.ok{border-color:var(--brand-100)}.pz-pj.poor{border-color:var(--danger-line)}.pz-pj.review{border-color:#EF9F27}",
+    ".pz-pj h4{margin:0;font-size:.9rem;font-weight:800;display:flex;gap:8px;align-items:center;flex-wrap:wrap}",
+    ".pz-pj a{color:var(--brand-text);font-size:.78rem;font-weight:700}",
+    ".pz-why{color:var(--muted);font-size:.82rem;margin:4px 0 0;line-height:1.55}",
+    ".pz-act{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}",
+    ".pz-scroll{max-height:min(54vh,520px);overflow-y:auto;padding-right:2px}",
+    "@media (max-width:560px){.pz-open{padding:0 11px}.pz-stats{grid-template-columns:1fr 1fr 1fr}}"
+  ].join("\n");
+
+  function ensurePrizeStyle() {
+    if (document.getElementById("pz-style")) return;
+    var s = document.createElement("style");
+    s.id = "pz-style";
+    s.textContent = PRIZE_CSS;
+    document.head.append(s);
+  }
+
+  function giftIcon() {
+    var NS = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "pz-ic");
+    svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2"); svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    [["rect", { x: 3, y: 8, width: 18, height: 4, rx: 1 }],
+     ["path", { d: "M12 8v13" }],
+     ["path", { d: "M19 12v7a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-7" }],
+     ["path", { d: "M7.5 8a2.5 2.5 0 0 1 0-5a4.8 8 0 0 1 4.5 5a4.8 8 0 0 1 4.5-5a2.5 2.5 0 0 1 0 5" }]
+    ].forEach(function (p) {
+      var n = document.createElementNS(NS, p[0]);
+      Object.keys(p[1]).forEach(function (k) { n.setAttribute(k, p[1][k]); });
+      svg.append(n);
+    });
+    return svg;
+  }
+
+  function prizeButton() {
+    var b = btn("Sovg'ani olish", "primary sm pz-open", openPrize, { id: "pzOpen" });
+    b.prepend(giftIcon());
+    return b;
+  }
+
+  /* ---- Qaror: bitta loyiha sifatli yoki sifatsizmi ---- */
+  function metricVerdict(r) {
+    var t = r.text_chars || 0, s = r.sections || 0;
+    if (t >= PZ.okText && s >= PZ.okSections) return "ok";
+    if (t < PZ.poorText || (t < PZ.okText && s < PZ.okSections)) return "poor";
+    return "review";
+  }
+
+  function projVerdict(p) {
+    var r = pz.rows[p.id];
+    if (!r || r.url !== p.url) return { v: "none", r: null };
+    if (r.manual_verdict === "ok" || r.manual_verdict === "poor") return { v: r.manual_verdict, r: r, manual: true };
+    if (!r.http_ok) return { v: "unreachable", r: r };
+    var kind = r.manual_kind || (r.game_score >= 3 ? "game" : r.game_score >= 1 ? "unknown" : "site");
+    if (kind === "game") return { v: "game", r: r };
+    if (r.spa) return { v: "review", why: "spa", r: r };
+    var mv = metricVerdict(r);
+    if (kind === "unknown") return mv === "ok" ? { v: "ok", r: r } : { v: "review", why: "kind", r: r };
+    return mv === "review" ? { v: "review", why: "mid", r: r } : { v: mv, r: r };
+  }
+
+  function studentStat(st) {
+    var ps = st.projects || [];
+    var s = { st: st, total: ps.length, poor: 0, game: 0, review: 0, none: 0, items: [] };
+    ps.forEach(function (p) {
+      var vd = projVerdict(p);
+      s.items.push({ p: p, vd: vd });
+      if (vd.v === "poor") s.poor++;
+      else if (vd.v === "game") s.game++;
+      else if (vd.v === "review") s.review++;
+      else if (vd.v === "none") s.none++;
+    });
+    s.ok = s.total - s.poor;
+    return s;
+  }
+
+  function rankedStudents(gid) {
+    return state.students.filter(function (x) { return x.group_id === gid; })
+      .map(studentStat)
+      .sort(function (a, b) {
+        return (b.ok - a.ok) || (b.total - a.total) || String(a.st.full_name).localeCompare(String(b.st.full_name), "uz");
+      });
+  }
+
+  function overview() {
+    var o = { total: 0, done: 0, review: 0, pending: [], unreachable: [] };
+    state.students.forEach(function (st) {
+      (st.projects || []).forEach(function (p) {
+        o.total++;
+        var vd = projVerdict(p);
+        if (vd.v === "none") o.pending.push(p);
+        else {
+          o.done++;
+          if (vd.v === "review") o.review++;
+          if (vd.v === "unreachable") o.unreachable.push(p);
+        }
+      });
+    });
+    return o;
+  }
+
+  /* ---- Ma'lumot yuklash (faqat oyna ochilganda) ---- */
+  async function loadPrizeRows() {
+    pz.missing = false;
+    var r = await fetchAll(function (a, b) {
+      return sb.from("project_analysis").select("*").order("project_id").range(a, b);
+    });
+    if (r.error) {
+      if (r.error.code === "42P01" || r.error.code === "PGRST205" || /project_analysis|schema cache|does not exist/i.test(r.error.message || "")) {
+        pz.missing = true; pz.rows = {};
+        return;
+      }
+      throw r.error;
+    }
+    pz.rows = {};
+    r.data.forEach(function (x) { pz.rows[x.project_id] = x; });
+    pz.loaded = true;
+  }
+
+  async function mergeRows(ids) {
+    var r = await sb.from("project_analysis").select("*").in("project_id", ids);
+    if (r.error) throw r.error;
+    r.data.forEach(function (x) { pz.rows[x.project_id] = x; });
+  }
+
+  /* ---- Tahlilni ishga tushirish ---- */
+  function pickSample(list, n) {
+    if (list.length <= n) return list.slice();
+    var sorted = list.slice().sort(function (a, b) { return String(a.url).localeCompare(String(b.url)); });
+    var out = [], step = sorted.length / n;
+    for (var i = 0; i < n; i++) out.push(sorted[Math.floor(i * step)]);
+    return out;
+  }
+
+  async function runAnalysis(list) {
+    if (pz.running) return;
+    if (!list.length) { toast("Tahlil qilinadigan loyiha qolmadi."); return; }
+    pz.running = true; pz.stop = false;
+    var ids = list.map(function (p) { return p.id; });
+    var batches = [];
+    for (var i = 0; i < ids.length; i += PZ.batch) batches.push(ids.slice(i, i + PZ.batch));
+    var done = 0, next = 0, fatal = null;
+    pz.status = tr("Tahlil ketyapti: {a} / {b}", { a: 0, b: ids.length });
+    paintPrize();
+
+    async function worker() {
+      while (!pz.stop && !fatal && next < batches.length) {
+        var chunk = batches[next++];
+        try {
+          var res = await sb.functions.invoke("analyze-projects", { body: { ids: chunk } });
+          if (res.error) {
+            var status = res.error.context && res.error.context.status;
+            if (status === 404 || /not found|Failed to send/i.test(String(res.error.message))) fatal = "fn";
+            else fatal = res.error;
+            break;
+          }
+          await mergeRows(chunk);
+        } catch (e) { fatal = e; break; }
+        done += chunk.length;
+        pz.status = tr("Tahlil ketyapti: {a} / {b}", { a: done, b: ids.length });
+        paintPrize();
+      }
+    }
+    var ws = [];
+    for (var w = 0; w < PZ.parallel; w++) ws.push(worker());
+    await Promise.all(ws);
+    pz.running = false;
+    pz.status = "";
+    paintPrize();
+    if (fatal === "fn") toast("Tahlil funksiyasi topilmadi. analyze-projects funksiyasini Supabase'ga joylang.", true);
+    else if (fatal) toast(humanError(fatal), true);
+    else if (pz.stop) toast("Tahlil to'xtatildi.");
+    else toast("Tahlil tugadi.");
+  }
+
+  /* ---- Qo'lda belgilash ---- */
+  async function setManual(p, patch) {
+    var r = await sb.from("project_analysis").update(patch).eq("project_id", p.id).select("*");
+    if (r.error) throw r.error;
+    if (!r.data || !r.data.length) throw new Error("Bu amalga ruxsatingiz yo'q.");
+    pz.rows[p.id] = r.data[0];
+    toast("Saqlandi");
+    paintPrize();
+    if (pz.detail) pz.detail.repaint();
+  }
+
+  /* ---- Oynalar ---- */
+  function openLayer(z, boxClass, label) {
+    var prev = document.activeElement;
+    var back = el("div", { class: "back", style: "z-index:" + z });
+    var box = el("div", { class: "modal " + boxClass, role: "dialog", "aria-modal": "true", "aria-label": label });
+    var closed = false;
+    function close() {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener("keydown", onKey, true);
+      back.remove();
+      if (prev && prev.focus) { try { prev.focus(); } catch (e) { /* */ } }
+      if (api.onClose) api.onClose();
+    }
+    function onKey(e) {
+      if (e.key !== "Escape") return;
+      // yuqoridagi oyna birinchi yopiladi
+      var layers = document.querySelectorAll(".back[data-pz]");
+      if (layers[layers.length - 1] !== back) return;
+      e.stopPropagation(); close();
+    }
+    back.setAttribute("data-pz", "1");
+    back.addEventListener("mousedown", function (e) { if (e.target === back) close(); });
+    document.addEventListener("keydown", onKey, true);
+    back.append(box);
+    document.body.append(back);
+    var api = { back: back, box: box, close: close, onClose: null };
+    return api;
+  }
+
+  function xButton(onClose) {
+    return el("button", { type: "button", class: "btn pz-x", "aria-label": "Yopish", onclick: onClose, text: "✕" });
+  }
+
+  function statLine(s) {
+    return [
+      tr("Jami loyiha ({n} ta)", { n: s.total }),
+      tr("Sifatli va ko'p ma'lumotli loyiha ({n} ta ✅)", { n: s.ok }),
+      tr("Sifatsiz va kam ma'lumotli loyiha ({n} ta ❌)", { n: s.poor })
+    ].join(" · ");
+  }
+
+  function prizeRow(s, idx) {
+    var medal = idx < 3 ? MEDAL[idx] : null;
+    var rank = el("div", { class: "pz-rank", text: String(idx + 1) });
+    if (medal) { rank.style.background = medal.bg; rank.style.color = medal.fg; }
+    var name = el("div", { class: "pz-name" }, [s.st.full_name]);
+    if (idx < 3) {
+      var pr = PRIZES[idx];
+      name.append(el("span", { class: "pz-badge", style: "background:" + pr.bg + ";color:" + pr.fg, text: pr.text }));
+    }
+    var row = el("div", { class: "pz-row" + (medal ? " medal" : "") }, [
+      rank,
+      el("div", { class: "pz-main" }, [
+        el("div", { class: "pz-top" }, [name, btn("Batafsil", "sm", function () { openDetail(s.st.id); })]),
+        el("div", { class: "pz-line", text: statLine(s) }),
+        idx >= 3 ? el("span", { class: "pz-luck", text: LUCK }) : null
+      ])
+    ]);
+    if (medal) row.style.borderColor = medal.line;
+    return row;
+  }
+
+  function paintPrize() {
+    var m = pz.main;
+    if (!m || !m.back.isConnected) return;
+    var box = m.body;
+    var scrollTop = m.scroller ? m.scroller.scrollTop : 0;
+    box.replaceChildren();
+
+    if (pz.missing) {
+      box.append(el("div", { class: "err", text: "Natijalar jadvali topilmadi. Avval sql_8_sovga.sql faylini Supabase, SQL Editor'da ishga tushiring." }));
+      return;
+    }
+
+    var ov = overview();
+    var bar = el("div", { class: "pz-bar" });
+    var stat = tr("Tahlil qilingan: {a} / {b} loyiha", { a: ov.done, b: ov.total });
+    if (ov.review) stat += " · " + tr("Tekshirish kerak: {n} ta", { n: ov.review });
+    bar.append(el("div", { class: "pz-stat", role: "status", text: pz.status || stat }));
+    if (pz.running) {
+      bar.append(btn("To'xtatish", "sm danger", function () { pz.stop = true; }));
+    } else {
+      bar.append(btn(tr("Loyihalarni tahlil qilish ({n})", { n: ov.pending.length }), "sm primary", function () { runAnalysis(ov.pending); }));
+      bar.append(btn("Sinov: 10 ta loyiha", "sm", function () { runAnalysis(pickSample(ov.pending, 10)); }));
+      if (ov.unreachable.length) {
+        bar.append(btn(tr("Ochilmaganlarni qayta tekshirish ({n})", { n: ov.unreachable.length }), "sm", function () { runAnalysis(ov.unreachable); }));
+      }
+    }
+    box.append(bar);
+
+    box.append(el("div", { class: "pz-sub", text: "Guruhni tanlang" }));
+    var tiles = el("div", { class: "pz-tiles", role: "group", "aria-label": "Guruhni tanlang" });
+    state.groups.forEach(function (g) {
+      tiles.append(el("button", {
+        type: "button", class: "pz-tile" + (pz.group === g.id ? " on" : ""), text: g.name,
+        "aria-pressed": pz.group === g.id ? "true" : "false",
+        onclick: function () { pz.group = g.id; paintPrize(); }
+      }));
+    });
+    box.append(tiles);
+
+    if (pz.group !== null) {
+      var list = rankedStudents(pz.group);
+      var wrap = el("div", { class: "pz-scroll" });
+      m.scroller = wrap;
+      if (!list.length) wrap.append(el("div", { class: "empty", text: "Bu guruhda o'quvchi yo'q." }));
+      else {
+        wrap.append(el("div", { class: "pz-label", text: "Eng yaxshi 5 o'quvchi" }));
+        var col = el("div", { class: "pz-list" });
+        list.forEach(function (s, i) {
+          if (i === 5) col.append(el("div", { class: "pz-label", text: "Guruhning qolgan o'quvchilari" }));
+          col.append(prizeRow(s, i));
+        });
+        wrap.append(col);
+      }
+      box.append(wrap);
+      wrap.scrollTop = scrollTop;
+    } else m.scroller = null;
+  }
+
+  function reasonFor(item) {
+    var vd = item.vd, r = vd.r, out = [];
+    function sig() { return (r && r.game_signals && r.game_signals.length) ? r.game_signals.join(", ") : "-"; }
+    if (vd.v === "none") return [tr("Hali tahlil qilinmagan")];
+    if (vd.v === "unreachable") return [tr("Link ochilmadi ({e}). Sifatsiz hisoblanmaydi.", { e: r.error || ("HTTP " + (r.http_status || "?")) })];
+    if (vd.v === "game") return [tr("O'yin sifatida aniqlandi ({s}). Baholanmaydi.", { s: sig() })];
+    var t = r.text_chars || 0, s = r.sections || 0;
+    out.push(
+      tr("Matn: {n} belgi (kerak: {k}+)", { n: t, k: PZ.okText }) + (t >= PZ.okText ? " ✓" : " ✗") + " · " +
+      tr("Bo'limlar: {n} (kerak: {k}+)", { n: s, k: PZ.okSections }) + (s >= PZ.okSections ? " ✓" : " ✗") + " · " +
+      tr("Rasmlar: {n}", { n: r.images || 0 })
+    );
+    if (vd.why === "spa") out.unshift(tr("Sayt JavaScript bilan chiziladi, matnni o'lchab bo'lmadi. O'zingiz ko'rib chiqing."));
+    if (vd.why === "kind") out.unshift(tr("O'yin belgilari bor ({s}). O'yinmi yoki saytmi?", { s: sig() }));
+    if (vd.why === "mid") out.unshift(tr("Chegarada, o'zingiz tekshiring."));
+    if (vd.manual) out.unshift(tr("Qo'lda belgilangan: {who}", { who: r.manual_by || "-" }));
+    return out;
+  }
+
+  function openDetail(studentId) {
+    var layer = openLayer(60, "pz-box", "Batafsil");
+    var content = el("div");
+    layer.box.append(content);
+    pz.detail = { repaint: repaint };
+    layer.onClose = function () { pz.detail = null; };
+
+    function repaint() {
+      var st = state.students.find(function (x) { return x.id === studentId; });
+      if (!st) { layer.close(); return; }
+      var keep = content.querySelector(".pz-scroll");
+      var keepTop = keep ? keep.scrollTop : 0;
+      var s = studentStat(st);
+      var rank = rankedStudents(st.group_id).findIndex(function (x) { return x.st.id === st.id; });
+      content.replaceChildren(
+        el("div", { class: "pz-head" }, [
+          el("div", {}, [el("h2", { text: st.full_name, style: "margin:0" }), el("div", { class: "pz-sub", style: "margin:2px 0 0", text: groupName(st.group_id) + " · #" + (rank + 1) })]),
+          xButton(layer.close)
+        ]),
+        el("div", { class: "pz-stats" }, [
+          el("div", { class: "pz-st" }, [el("span", { text: "Jami" }), el("b", { text: String(s.total) })]),
+          el("div", { class: "pz-st ok" }, [el("span", { text: "Sifatli" }), el("b", { text: s.ok + " ✅" })]),
+          el("div", { class: "pz-st no" }, [el("span", { text: "Sifatsiz" }), el("b", { text: s.poor + " ❌" })])
+        ]),
+        s.game ? el("div", { class: "pz-sub", text: tr("Shundan o'yin: {n} ta", { n: s.game }) }) : null,
+        el("div", { class: "pz-scroll" }, s.items.map(detailItem))
+      );
+      var sc = content.querySelector(".pz-scroll");
+      if (sc) sc.scrollTop = keepTop;
+    }
+
+    function detailItem(item) {
+      var vd = item.vd, p = item.p, r = vd.r;
+      var cls = vd.v === "poor" ? "poor" : vd.v === "review" ? "review" : (vd.v === "ok" || vd.v === "game") ? "ok" : "";
+      var icon = vd.v === "poor" ? "❌" : vd.v === "review" ? "⚠️" : vd.v === "unreachable" ? "🔗" : vd.v === "none" ? "…" : "✅";
+      var acts = [];
+      function mk(label, kind, patch) {
+        acts.push(btn(label, "sm " + (kind || ""), async function (e) {
+          var b = e.currentTarget; b.disabled = true;
+          try { await setManual(p, patch); } catch (ex) { toast(humanError(ex), true); b.disabled = false; }
+        }));
+      }
+      if (r) {
+        if (vd.v === "review") {
+          mk("Qabul qilish ✅", "soft", { manual_verdict: "ok" });
+          mk("Rad etish ❌", "danger", { manual_verdict: "poor" });
+          if (vd.why === "kind") mk("Bu o'yin", "", { manual_kind: "game" });
+          if (vd.why === "kind") mk("Bu sayt", "", { manual_kind: "site" });
+        } else if (vd.v === "ok" && !vd.manual) mk("Rad etish ❌", "danger", { manual_verdict: "poor" });
+        else if (vd.v === "poor" && !vd.manual) mk("Qabul qilish ✅", "soft", { manual_verdict: "ok" });
+        else if (vd.v === "game") mk("Bu sayt", "", { manual_kind: "site" });
+        if (r.manual_verdict || r.manual_kind) mk("Avtomatikka qaytarish", "ghost", { manual_verdict: null, manual_kind: null });
+      }
+      return el("div", { class: "pz-pj " + cls }, [
+        el("h4", {}, [icon + " " + p.title, el("a", { href: p.url, target: "_blank", rel: "noopener noreferrer", text: "Loyihani ochish" })]),
+        el("div", { class: "pz-why" }, reasonFor(item).map(function (t) { return el("div", { text: t }); })),
+        acts.length ? el("div", { class: "pz-act" }, acts) : null
+      ]);
+    }
+
+    repaint();
+    var xb = layer.box.querySelector(".pz-x");
+    if (xb) xb.focus();
+  }
+
+  async function openPrize() {
+    ensurePrizeStyle();
+    var layer = openLayer(55, "pz-box", "Sovg'ani olish");
+    var body = el("div");
+    layer.box.append(
+      el("div", { class: "pz-head" }, [el("h2", {}, [giftIcon(), el("span", { text: "Sovg'ani olish" })]), xButton(layer.close)]),
+      body
+    );
+    pz.main = { back: layer.back, body: body, scroller: null };
+    layer.onClose = function () { pz.main = null; };
+    var xb = layer.box.querySelector(".pz-x");
+    if (xb) xb.focus();
+    body.append(el("div", { class: "empty", text: "Yuklanmoqda..." }));
+    try {
+      await loadPrizeRows();
+    } catch (e) {
+      body.replaceChildren(el("div", { class: "err", text: humanError(e) }));
+      return;
+    }
+    paintPrize();
+  }
+  /* ===== SOVG'A (TOP-5 VA LOYIHA SIFATI): OXIRI ===== */
 
   /* ===== BO'LIM UMUMIY: BOSHI ===== */
   function statCard(n, label) {
