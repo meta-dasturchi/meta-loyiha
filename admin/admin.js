@@ -751,6 +751,7 @@
       ])),
       el("div", { class: "tabs-band" }, el("div", { class: "tabs-in" }, [
         nav,
+        randomButton(),
         prizeButton()
       ])),
       viewBox,
@@ -1353,6 +1354,201 @@
     paintPrize();
   }
   /* ===== SOVG'A (TOP-5 VA LOYIHA SIFATI): OXIRI ===== */
+
+  /* ===== RANDOM (FAQAT ADMIN PANEL): BOSHI ===== */
+  var RND = { gid: null, picked: [], opened: {}, busy: false, root: null };
+  var RND_REDUCE = false;
+  try { RND_REDUCE = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { /* */ }
+
+  UI.addDict({
+    ru: {
+      "Random": "Случайный выбор",
+      "Guruhni tanlang": "Выберите группу",
+      "Random qilish": "Выбрать случайно",
+      "Yana random": "Ещё раз",
+      "Avval guruhning eng faol 5 ta o'quvchisi tasodifiy tartibda tanlanadi, keyin qolganlari.": "Сначала случайно выбираются 5 самых активных учеников группы, затем остальные.",
+      "Bu guruhda hali loyihasi bor o'quvchi yo'q.": "В этой группе пока нет учеников с проектами.",
+      "Tanlab bo'lmadi, qayta urinib ko'ring.": "Не удалось выбрать, попробуйте ещё раз.",
+      "Random uchun guruhlar topilmadi.": "Группы для случайного выбора не найдены."
+    },
+    en: {
+      "Random": "Random",
+      "Guruhni tanlang": "Choose a group",
+      "Random qilish": "Pick at random",
+      "Yana random": "Pick again",
+      "Avval guruhning eng faol 5 ta o'quvchisi tasodifiy tartibda tanlanadi, keyin qolganlari.": "First the group's 5 most active students are picked in random order, then the rest.",
+      "Bu guruhda hali loyihasi bor o'quvchi yo'q.": "This group has no students with projects yet.",
+      "Tanlab bo'lmadi, qayta urinib ko'ring.": "Could not pick, please try again.",
+      "Random uchun guruhlar topilmadi.": "No groups found for random pick."
+    }
+  });
+
+  var RND_CSS = [
+    ".rnd-open{flex:0 0 auto}",
+    ".rnd-box{max-width:640px}",
+    ".rnd-lab{font-size:.8rem;font-weight:800;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;margin:0 0 8px}",
+    ".rnd-grp{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}",
+    ".rnd-chip{height:36px;padding:0 15px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);font:700 .86rem var(--font);cursor:pointer}",
+    ".rnd-chip:hover{background:var(--hover)}",
+    ".rnd-chip[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:#fff}",
+    ".rnd-panel{border:1px solid var(--line);border-radius:var(--r-md);padding:16px;text-align:center}",
+    ".rnd-info{margin:0 auto 12px;max-width:480px;color:var(--muted);font-size:.88rem;line-height:1.55}",
+    ".rnd-board{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:16px auto 0;max-width:420px}",
+    ".rnd-cell{aspect-ratio:1/.78;border-radius:12px;border:2px solid var(--line-strong);background:var(--brand-50);display:grid;place-items:center;font:800 1.02rem var(--font);color:var(--brand-700);user-select:none;transition:transform .16s,border-color .16s,background .16s,color .16s}",
+    ".rnd-cell.on{transform:scale(1.14);border-color:var(--brand);background:var(--brand-100)}",
+    ".rnd-cell.win{transform:scale(1.12);border-color:var(--brand);background:var(--brand);color:#fff}",
+    ".rnd-cell.done{background:var(--chip);border-color:var(--line);color:var(--muted);font-size:.84rem}",
+    ".rnd-res{margin-top:14px}",
+    ".rnd-name{font-weight:800;font-size:1.35rem;color:var(--brand-700);margin:0}",
+    ".rnd-sub{margin:2px 0 12px;color:var(--muted);font-size:.86rem;font-weight:600}",
+    ".rnd-projects{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}",
+    ".rnd-proj{display:flex;align-items:center;justify-content:center;text-align:center;min-height:70px;padding:12px 16px;border-radius:16px;border:2px solid var(--line-strong);background:var(--brand-50);color:var(--ink);font:800 1.02rem/1.28 var(--font);text-decoration:none;overflow-wrap:anywhere}",
+    "a.rnd-proj:hover{border-color:var(--brand);background:var(--brand-100);color:var(--brand-700)}",
+    ".rnd-msg{color:var(--muted);font-size:.9rem}",
+    "@media (prefers-reduced-motion:reduce){.rnd-cell{transition:none}}"
+  ].join("\n");
+
+  function ensureRandomStyle() {
+    if (document.getElementById("rnd-style")) return;
+    var s = document.createElement("style");
+    s.id = "rnd-style";
+    s.textContent = RND_CSS;
+    document.head.append(s);
+  }
+
+  function randomButton() {
+    return btn("Random", "sm rnd-open", openRandom, { id: "rndOpen" });
+  }
+
+  function rndSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function rndInitials(n) {
+    var w = String(n || "").trim().split(/\s+/).filter(Boolean);
+    return ((w[0] ? Array.from(w[0])[0] : "") + (w[1] ? Array.from(w[1])[0] : "")).toUpperCase() || "?";
+  }
+  function rndProjCount(n) { return n + " " + tr("ta loyiha"); }
+
+  function openRandom() {
+    ensureRandomStyle();
+    var layer = openLayer(55, "rnd-box", "Random");
+    var board = el("div", { class: "rnd-board", role: "img", "aria-label": "20 ta yopiq katak" });
+    var res = el("div", { class: "rnd-res", "aria-live": "polite" });
+    var goT = el("span", { text: "Random qilish" });
+    var go = el("button", { type: "button", class: "btn primary" }, [goT]);
+    var panel = el("div", { class: "rnd-panel" }, [
+      el("p", { class: "rnd-info", text: "Avval guruhning eng faol 5 ta o'quvchisi tasodifiy tartibda tanlanadi, keyin qolganlari." }),
+      go, board, res
+    ]);
+    panel.hidden = true;
+    var grp = el("div", { class: "rnd-grp" });
+    var body = el("div", {}, [el("p", { class: "rnd-lab", text: "Guruhni tanlang" }), grp, panel]);
+    layer.box.append(
+      el("div", { class: "pz-head" }, [el("h2", {}, [el("span", { text: "Random" })]), xButton(layer.close)]),
+      body
+    );
+    var st = { gid: null, picked: [], opened: {}, busy: false };
+
+    function buildBoard() {
+      st.opened = {};
+      board.replaceChildren();
+      for (var i = 0; i < 20; i++) board.append(el("div", { class: "rnd-cell", text: "?" }));
+    }
+    function showMsg(t) { res.replaceChildren(el("p", { class: "rnd-msg", text: t })); }
+    function clearOn() { Array.prototype.forEach.call(board.children, function (c) { c.classList.remove("on"); }); }
+
+    async function fetchPick() {
+      var r = await sb.rpc("random_pick", { gid: st.gid, picked: st.picked });
+      if (r.error) throw r.error;
+      var rows = r.data || [];
+      if (!rows.length && st.picked.length) {          // hamma tugadi: yangi sikl
+        st.picked = []; buildBoard();
+        var r2 = await sb.rpc("random_pick", { gid: st.gid, picked: [] });
+        if (r2.error) throw r2.error;
+        rows = r2.data || [];
+      }
+      if (!rows.length) return null;
+      st.picked.push(rows[0].student_id);
+      return rows[0];
+    }
+
+    // 4-5 soniya: katakchalar tasodifiy yonib, oxirida bitta katakda to'xtaydi
+    async function spin(target) {
+      var total = RND_REDUCE ? 700 : 4600, steps = RND_REDUCE ? 5 : 30, d = [], sum = 0, i;
+      for (i = 0; i < steps; i++) { var x = steps > 1 ? i / (steps - 1) : 1; d.push(60 + 340 * Math.pow(x, 2.2)); sum += d[i]; }
+      var k = total / sum, prev = -1, cur;
+      for (i = 0; i < steps; i++) {
+        if (i === steps - 1) cur = target;
+        else { do { cur = Math.floor(Math.random() * 20); } while (cur === prev || (cur === target && i === steps - 2)); }
+        if (prev >= 0 && !st.opened[prev]) board.children[prev].classList.remove("on");
+        board.children[cur].classList.add("on");
+        prev = cur;
+        await rndSleep(d[i] * k);
+      }
+    }
+
+    function reveal(row) {
+      var projects = Array.isArray(row.projects) ? row.projects : [];
+      var list = projects.map(function (p) {
+        var u = p && typeof p.url === "string" && ALLOWED_URL.test(p.url) ? p.url : "";
+        return u ? el("a", { class: "rnd-proj", href: u, target: "_blank", rel: "noopener noreferrer" }, [String(p.title || "")])
+                 : el("span", { class: "rnd-proj" }, [String(p.title || "")]);
+      });
+      res.replaceChildren(el("div", {}, [
+        el("p", { class: "rnd-name" }, [row.full_name]),
+        el("div", { class: "rnd-sub" }, [row.group_name + " · " + rndProjCount(projects.length)]),
+        el("div", { class: "rnd-projects" }, list)
+      ]));
+    }
+
+    async function pickNow() {
+      if (st.busy || st.gid == null) return;
+      st.busy = true; go.disabled = true;
+      res.replaceChildren(); buildBoard();
+      try {
+        var row = await fetchPick();
+        if (!row) { showMsg("Bu guruhda hali loyihasi bor o'quvchi yo'q."); return; }
+        var target = Math.floor(Math.random() * 20);
+        await spin(target);
+        clearOn();
+        var c = board.children[target]; c.classList.add("win"); c.textContent = rndInitials(row.full_name);
+        await rndSleep(RND_REDUCE ? 50 : 700);
+        c.classList.remove("win"); c.classList.add("done"); st.opened[target] = true;
+        reveal(row);
+        goT.textContent = tr("Yana random");
+      } catch (e) {
+        showMsg("Tanlab bo'lmadi, qayta urinib ko'ring.");
+      } finally {
+        clearOn(); st.busy = false; go.disabled = false;
+      }
+    }
+    go.addEventListener("click", pickNow);
+
+    function pickGroup(g, chip) {
+      if (st.busy) return;
+      st.gid = g.id; st.picked = [];
+      Array.prototype.forEach.call(grp.children, function (c) { c.setAttribute("aria-pressed", c === chip ? "true" : "false"); });
+      panel.hidden = false;
+      goT.textContent = tr("Random qilish");
+      res.replaceChildren(); buildBoard();
+    }
+
+    grp.append(el("p", { class: "rnd-msg", text: "Yuklanmoqda..." }));
+    (async function () {
+      try {
+        var r = await sb.rpc("list_groups");
+        if (r.error) throw r.error;
+        grp.replaceChildren();
+        if (!r.data || !r.data.length) { grp.append(el("p", { class: "rnd-msg", text: "Random uchun guruhlar topilmadi." })); return; }
+        r.data.forEach(function (g) {
+          var chip = el("button", { type: "button", class: "rnd-chip", "aria-pressed": "false" }, [g.name]);
+          chip.addEventListener("click", function () { pickGroup(g, chip); });
+          grp.append(chip);
+        });
+      } catch (e) {
+        grp.replaceChildren(el("div", { class: "err", text: humanError(e) }));
+      }
+    })();
+  }
+  /* ===== RANDOM (FAQAT ADMIN PANEL): OXIRI ===== */
 
   /* ===== BO'LIM UMUMIY: BOSHI ===== */
   function statCard(n, label) {
