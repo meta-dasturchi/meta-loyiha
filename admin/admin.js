@@ -1366,7 +1366,7 @@
       "Guruhni tanlang": "Выберите группу",
       "Random qilish": "Выбрать случайно",
       "Yana random": "Ещё раз",
-      "Avval guruhning eng faol 5 ta o'quvchisi tasodifiy tartibda tanlanadi, keyin qolganlari.": "Сначала случайно выбираются 5 самых активных учеников группы, затем остальные.",
+      "Loyihalarni Random dasturi orqali anqlash bo'limiga xush kelibsiz": "Добро пожаловать в раздел определения проектов с помощью программы Random.",
       "Bu guruhda hali loyihasi bor o'quvchi yo'q.": "В этой группе пока нет учеников с проектами.",
       "Tanlab bo'lmadi, qayta urinib ko'ring.": "Не удалось выбрать, попробуйте ещё раз.",
       "Random uchun guruhlar topilmadi.": "Группы для случайного выбора не найдены."
@@ -1376,7 +1376,7 @@
       "Guruhni tanlang": "Choose a group",
       "Random qilish": "Pick at random",
       "Yana random": "Pick again",
-      "Avval guruhning eng faol 5 ta o'quvchisi tasodifiy tartibda tanlanadi, keyin qolganlari.": "First the group's 5 most active students are picked in random order, then the rest.",
+      "Loyihalarni Random dasturi orqali anqlash bo'limiga xush kelibsiz": "Welcome to the section for picking projects with the Random program.",
       "Bu guruhda hali loyihasi bor o'quvchi yo'q.": "This group has no students with projects yet.",
       "Tanlab bo'lmadi, qayta urinib ko'ring.": "Could not pick, please try again.",
       "Random uchun guruhlar topilmadi.": "No groups found for random pick."
@@ -1435,7 +1435,7 @@
     var goT = el("span", { text: "Random qilish" });
     var go = el("button", { type: "button", class: "btn primary" }, [goT]);
     var panel = el("div", { class: "rnd-panel" }, [
-      el("p", { class: "rnd-info", text: "Avval guruhning eng faol 5 ta o'quvchisi tasodifiy tartibda tanlanadi, keyin qolganlari." }),
+      el("p", { class: "rnd-info", text: "Loyihalarni Random dasturi orqali anqlash bo'limiga xush kelibsiz" }),
       go, board, res
     ]);
     panel.hidden = true;
